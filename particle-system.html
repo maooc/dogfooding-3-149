@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js 粒子交互系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background: #000;
+        }
+
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+            color: #fff;
+            z-index: 100;
+            min-width: 200px;
+        }
+
+        .info-panel h3 {
+            font-size: 14px;
+            margin-bottom: 10px;
+            color: #64c8ff;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .info-panel p {
+            font-size: 12px;
+            margin: 5px 0;
+            color: #aaa;
+        }
+
+        .info-panel .value {
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .hover-info {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.85);
+            border: 2px solid rgba(100, 255, 200, 0.6);
+            border-radius: 8px;
+            padding: 12px 16px;
+            color: #fff;
+            font-size: 13px;
+            pointer-events: none;
+            z-index: 200;
+            display: none;
+            box-shadow: 0 4px 20px rgba(100, 255, 200, 0.3);
+        }
+
+        .hover-info.active {
+            display: block;
+        }
+
+        .hover-info .particle-id {
+            color: #64ffc8;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+
+        .hover-info .particle-coord {
+            color: #aaa;
+            font-size: 11px;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            border: 1px solid rgba(100, 200, 255, 0.4);
+            border-radius: 16px;
+            padding: 30px;
+            max-width: 400px;
+            width: 90%;
+            color: #fff;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            animation: modalIn 0.3s ease-out;
+        }
+
+        @keyframes modalIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9) translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-header h2 {
+            font-size: 20px;
+            color: #64c8ff;
+        }
+
+        .modal-close {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: #fff;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .modal-close:hover {
+            background: rgba(255, 100, 100, 0.4);
+        }
+
+        .modal-content .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .modal-content .detail-row:last-child {
+            border-bottom: none;
+        }
+
+        .modal-content .label {
+            color: #888;
+            font-size: 13px;
+        }
+
+        .modal-content .detail-value {
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .color-indicator {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            vertical-align: middle;
+            margin-left: 8px;
+            box-shadow: 0 0 10px currentColor;
+        }
+
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 8px;
+            padding: 15px 20px;
+            color: #888;
+            font-size: 12px;
+            z-index: 100;
+        }
+
+        .controls-hint span {
+            display: inline-block;
+            margin-right: 20px;
+        }
+
+        .controls-hint kbd {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 3px 8px;
+            border-radius: 4px;
+            margin: 0 4px;
+            color: #fff;
+        }
+
+        .stats {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            border-radius: 8px;
+            padding: 15px;
+            color: #fff;
+            z-index: 100;
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .stats-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 4px 0;
+            min-width: 120px;
+        }
+
+        .stats-label {
+            color: #888;
+        }
+
+        .stats-value {
+            color: #64ffc8;
+            font-weight: bold;
+        }
+
+        .stats-value.fps-good { color: #64ffc8; }
+        .stats-value.fps-medium { color: #ffc864; }
+        .stats-value.fps-poor { color: #ff6464; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div class="info-panel">
+            <h3>粒子系统</h3>
+            <p>粒子数量: <span class="value" id="particleCount">0</span></p>
+            <p>选中粒子: <span class="value" id="hoveredParticle">-</span></p>
+            <p>距离: <span class="value" id="particleDistance">-</span></p>
+        </div>
+
+        <div class="stats">
+            <div class="stats-row">
+                <span class="stats-label">FPS:</span>
+                <span class="stats-value" id="fpsValue">60</span>
+            </div>
+            <div class="stats-row">
+                <span class="stats-label">Draw Calls:</span>
+                <span class="stats-value" id="drawCalls">1</span>
+            </div>
+            <div class="stats-row">
+                <span class="stats-label">Vertices:</span>
+                <span class="stats-value" id="vertices">0</span>
+            </div>
+        </div>
+
+        <div class="hover-info" id="hoverInfo">
+            <div class="particle-id">粒子 #<span id="hoverId">0</span></div>
+            <div class="particle-coord">X: <span id="hoverX">0</span> Y: <span id="hoverY">0</span> Z: <span id="hoverZ">0</span></div>
+        </div>
+
+        <div class="controls-hint">
+            <span><kbd>左键拖拽</kbd> 旋转</span>
+            <span><kbd>滚轮</kbd> 缩放</span>
+            <span><kbd>右键拖拽</kbd> 平移</span>
+            <span><kbd>点击粒子</kbd> 详情</span>
+        </div>
+
+        <div class="modal-overlay" id="modalOverlay">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2>粒子详情 #<span id="modalId">0</span></h2>
+                    <button class="modal-close" id="modalClose">&times;</button>
+                </div>
+                <div class="modal-content">
+                    <div class="detail-row">
+                        <span class="label">粒子索引</span>
+                        <span class="detail-value" id="detailIndex">0</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">空间坐标</span>
+                        <span class="detail-value" id="detailCoords">(0, 0, 0)</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">粒子大小</span>
+                        <span class="detail-value" id="detailSize">0</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">粒子颜色</span>
+                        <span class="detail-value">
+                            <span id="detailColorHex">#ffffff</span>
+                            <span class="color-indicator" id="detailColorIndicator"></span>
+                        </span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">与相机距离</span>
+                        <span class="detail-value" id="detailDistance">0 单位</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="label">运动速度</span>
+                        <span class="detail-value" id="detailSpeed">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.164.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        const PARTICLE_COUNT = 8000;
+        let scene, camera, renderer, controls;
+        let particles, particleGeometry, particleMaterial;
+        let raycaster, mouse;
+        let hoveredParticle = null;
+        let particleVelocities = [];
+        let originalColors = [];
+        let originalSizes = [];
+        
+        let frameCount = 0;
+        let lastTime = performance.now();
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050510);
+            scene.fog = new THREE.FogExp2(0x050510, 0.0008);
+
+            camera = new THREE.PerspectiveCamera(
+                60,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                2000
+            );
+            camera.position.set(0, 0, 150);
+
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                alpha: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setClearColor(0x050510, 1);
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 30;
+            controls.maxDistance = 500;
+            controls.enablePan = true;
+            controls.mouseButtons = {
+                LEFT: THREE.MOUSE.ROTATE,
+                MIDDLE: THREE.MOUSE.DOLLY,
+                RIGHT: THREE.MOUSE.PAN
+            };
+
+            createParticleSystem();
+            setupInteraction();
+            updateStats();
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function createParticleSystem() {
+            particleGeometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(PARTICLE_COUNT * 3);
+            const colors = new Float32Array(PARTICLE_COUNT * 3);
+            const sizes = new Float32Array(PARTICLE_COUNT);
+
+            const colorPalette = [
+                new THREE.Color(0x64c8ff),
+                new THREE.Color(0x64ffc8),
+                new THREE.Color(0xff64c8),
+                new THREE.Color(0xffc864),
+                new THREE.Color(0xc864ff),
+                new THREE.Color(0xffffff)
+            ];
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const i3 = i * 3;
+
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const radius = 30 + Math.random() * 100;
+
+                positions[i3] = radius * Math.sin(phi) * Math.cos(theta);
+                positions[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+                positions[i3 + 2] = radius * Math.cos(phi);
+
+                particleVelocities.push({
+                    x: (Math.random() - 0.5) * 0.02,
+                    y: (Math.random() - 0.5) * 0.02,
+                    z: (Math.random() - 0.5) * 0.02
+                });
+
+                const colorIndex = Math.floor(Math.random() * colorPalette.length);
+                const color = colorPalette[colorIndex].clone();
+                const brightness = 0.5 + Math.random() * 0.5;
+                color.multiplyScalar(brightness);
+                
+                colors[i3] = color.r;
+                colors[i3 + 1] = color.g;
+                colors[i3 + 2] = color.b;
+
+                originalColors.push(color.clone());
+
+                sizes[i] = 2 + Math.random() * 8;
+                originalSizes.push(sizes[i]);
+            }
+
+            particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            particleGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            particleGeometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            gradient.addColorStop(0.3, 'rgba(255, 255, 255, 0.8)');
+            gradient.addColorStop(0.6, 'rgba(255, 255, 255, 0.3)');
+            gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 64, 64);
+            const particleTexture = new THREE.CanvasTexture(canvas);
+
+            particleMaterial = new THREE.PointsMaterial({
+                size: 5,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.9,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                sizeAttenuation: true,
+                map: particleTexture,
+                alphaTest: 0.01
+            });
+
+            particleMaterial.onBeforeCompile = (shader) => {
+                shader.vertexShader = shader.vertexShader
+                    .replace(
+                        'uniform float size;',
+                        'attribute float size;'
+                    )
+                    .replace(
+                        'gl_PointSize = size;',
+                        'gl_PointSize = size * (300.0 / -mvPosition.z);'
+                    );
+            };
+
+            particles = new THREE.Points(particleGeometry, particleMaterial);
+            scene.add(particles);
+
+            document.getElementById('particleCount').textContent = PARTICLE_COUNT.toLocaleString();
+            document.getElementById('vertices').textContent = PARTICLE_COUNT.toLocaleString();
+        }
+
+        function setupInteraction() {
+            raycaster = new THREE.Raycaster();
+            raycaster.params.Points.threshold = 5;
+            mouse = new THREE.Vector2();
+
+            renderer.domElement.addEventListener('mousemove', onMouseMove);
+            renderer.domElement.addEventListener('click', onParticleClick);
+            document.getElementById('modalClose').addEventListener('click', closeModal);
+            document.getElementById('modalOverlay').addEventListener('click', (e) => {
+                if (e.target.id === 'modalOverlay') closeModal();
+            });
+        }
+
+        function onMouseMove(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObject(particles);
+
+            if (intersects.length > 0) {
+                const index = intersects[0].index;
+                const distance = intersects[0].distance.toFixed(2);
+                
+                if (hoveredParticle !== index) {
+                    resetParticle(hoveredParticle);
+                    hoveredParticle = index;
+                    highlightParticle(index);
+                }
+
+                const positions = particleGeometry.attributes.position.array;
+                const hoverInfo = document.getElementById('hoverInfo');
+                hoverInfo.classList.add('active');
+                hoverInfo.style.left = (event.clientX + 15) + 'px';
+                hoverInfo.style.top = (event.clientY + 15) + 'px';
+                
+                document.getElementById('hoverId').textContent = index;
+                document.getElementById('hoverX').textContent = positions[index * 3].toFixed(2);
+                document.getElementById('hoverY').textContent = positions[index * 3 + 1].toFixed(2);
+                document.getElementById('hoverZ').textContent = positions[index * 3 + 2].toFixed(2);
+                document.getElementById('hoveredParticle').textContent = '#' + index;
+                document.getElementById('particleDistance').textContent = distance;
+            } else {
+                resetParticle(hoveredParticle);
+                hoveredParticle = null;
+                document.getElementById('hoverInfo').classList.remove('active');
+                document.getElementById('hoveredParticle').textContent = '-';
+                document.getElementById('particleDistance').textContent = '-';
+            }
+        }
+
+        function highlightParticle(index) {
+            if (index === null) return;
+            
+            const colors = particleGeometry.attributes.color.array;
+            const sizes = particleGeometry.attributes.size.array;
+            const i3 = index * 3;
+
+            colors[i3] = 1.0;
+            colors[i3 + 1] = 1.0;
+            colors[i3 + 2] = 0.3;
+            sizes[index] = originalSizes[index] * 4.0;
+
+            particleGeometry.attributes.color.needsUpdate = true;
+            particleGeometry.attributes.size.needsUpdate = true;
+        }
+
+        function resetParticle(index) {
+            if (index === null) return;
+            
+            const colors = particleGeometry.attributes.color.array;
+            const sizes = particleGeometry.attributes.size.array;
+            const i3 = index * 3;
+
+            colors[i3] = originalColors[index].r;
+            colors[i3 + 1] = originalColors[index].g;
+            colors[i3 + 2] = originalColors[index].b;
+            sizes[index] = originalSizes[index];
+
+            particleGeometry.attributes.color.needsUpdate = true;
+            particleGeometry.attributes.size.needsUpdate = true;
+        }
+
+        function onParticleClick(event) {
+            if (hoveredParticle === null) return;
+
+            const positions = particleGeometry.attributes.position.array;
+            const index = hoveredParticle;
+            const i3 = index * 3;
+
+            const particlePos = new THREE.Vector3(
+                positions[i3],
+                positions[i3 + 1],
+                positions[i3 + 2]
+            );
+            const distance = camera.position.distanceTo(particlePos).toFixed(2);
+
+            const color = originalColors[index];
+            const colorHex = '#' + color.getHexString();
+
+            document.getElementById('modalId').textContent = index;
+            document.getElementById('detailIndex').textContent = index;
+            document.getElementById('detailCoords').textContent = 
+                `(${positions[i3].toFixed(2)}, ${positions[i3 + 1].toFixed(2)}, ${positions[i3 + 2].toFixed(2)})`;
+            document.getElementById('detailSize').textContent = originalSizes[index].toFixed(2);
+            document.getElementById('detailColorHex').textContent = colorHex;
+            document.getElementById('detailColorIndicator').style.backgroundColor = colorHex;
+            document.getElementById('detailDistance').textContent = distance + ' 单位';
+            
+            const speed = Math.sqrt(
+                particleVelocities[index].x ** 2 +
+                particleVelocities[index].y ** 2 +
+                particleVelocities[index].z ** 2
+            ).toFixed(4);
+            document.getElementById('detailSpeed').textContent = speed + ' / 帧';
+
+            document.getElementById('modalOverlay').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('modalOverlay').classList.remove('active');
+        }
+
+        function updateParticles(time) {
+            const positions = particleGeometry.attributes.position.array;
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                const i3 = i * 3;
+
+                positions[i3] += particleVelocities[i].x;
+                positions[i3 + 1] += particleVelocities[i].y;
+                positions[i3 + 2] += particleVelocities[i].z;
+
+                const distance = Math.sqrt(
+                    positions[i3] ** 2 +
+                    positions[i3 + 1] ** 2 +
+                    positions[i3 + 2] ** 2
+                );
+
+                if (distance > 150) {
+                    particleVelocities[i].x *= -1;
+                    particleVelocities[i].y *= -1;
+                    particleVelocities[i].z *= -1;
+                }
+            }
+
+            particles.rotation.y = time * 0.00005;
+            particles.rotation.x = Math.sin(time * 0.00003) * 0.1;
+
+            particleGeometry.attributes.position.needsUpdate = true;
+        }
+
+        function updateStats() {
+            frameCount++;
+            const currentTime = performance.now();
+            
+            if (currentTime - lastTime >= 1000) {
+                const fps = Math.round(frameCount * 1000 / (currentTime - lastTime));
+                const fpsElement = document.getElementById('fpsValue');
+                fpsElement.textContent = fps;
+                fpsElement.className = 'stats-value';
+                
+                if (fps >= 50) fpsElement.classList.add('fps-good');
+                else if (fps >= 30) fpsElement.classList.add('fps-medium');
+                else fpsElement.classList.add('fps-poor');
+
+                frameCount = 0;
+                lastTime = currentTime;
+            }
+
+            document.getElementById('drawCalls').textContent = renderer.info.render.calls;
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = performance.now();
+
+            updateParticles(time);
+            controls.update();
+            renderer.render(scene, camera);
+            updateStats();
+        }
+
+        init();
+    </script>
+</body>
+</html>
