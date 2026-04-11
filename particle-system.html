@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js 粒子交互系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        #info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            color: #fff;
+            max-width: 300px;
+            z-index: 100;
+        }
+
+        #info-panel h1 {
+            font-size: 18px;
+            margin-bottom: 12px;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        #info-panel p {
+            font-size: 13px;
+            line-height: 1.6;
+            color: rgba(255, 255, 255, 0.8);
+            margin-bottom: 8px;
+        }
+
+        #info-panel .stat {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        #info-panel .stat-value {
+            color: #00d4ff;
+            font-weight: bold;
+        }
+
+        #hover-tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(0, 212, 255, 0.5);
+            border-radius: 8px;
+            padding: 12px 16px;
+            color: #fff;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            z-index: 200;
+            box-shadow: 0 4px 20px rgba(0, 212, 255, 0.3);
+        }
+
+        #hover-tooltip.visible {
+            opacity: 1;
+        }
+
+        #hover-tooltip .particle-id {
+            color: #00d4ff;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        #hover-tooltip .particle-coords {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 11px;
+        }
+
+        #modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+
+        #modal.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        #modal-content {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 16px;
+            padding: 30px;
+            max-width: 400px;
+            width: 90%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 40px rgba(0, 212, 255, 0.2);
+            transform: scale(0.9);
+            transition: transform 0.3s ease;
+        }
+
+        #modal.active #modal-content {
+            transform: scale(1);
+        }
+
+        #modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        #modal-title {
+            font-size: 20px;
+            color: #fff;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        #modal-close {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 24px;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+
+        #modal-close:hover {
+            color: #fff;
+        }
+
+        #modal-body {
+            color: rgba(255, 255, 255, 0.8);
+            line-height: 1.8;
+        }
+
+        #modal-body .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        #modal-body .detail-label {
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        #modal-body .detail-value {
+            color: #00d4ff;
+            font-weight: 500;
+        }
+
+        #controls-hint {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(8px);
+            border-radius: 8px;
+            padding: 15px 20px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 12px;
+            z-index: 100;
+        }
+
+        #controls-hint span {
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        #controls-hint .key {
+            color: #00d4ff;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <div id="info-panel">
+        <h1>粒子交互系统</h1>
+        <p>基于 WebGL 的三维粒子可视化</p>
+        <div class="stat">
+            <span>粒子数量</span>
+            <span class="stat-value" id="particle-count">5000</span>
+        </div>
+        <div class="stat">
+            <span>FPS</span>
+            <span class="stat-value" id="fps-counter">60</span>
+        </div>
+    </div>
+
+    <div id="hover-tooltip">
+        <div class="particle-id">粒子 #<span id="tooltip-id"></span></div>
+        <div class="particle-coords">
+            X: <span id="tooltip-x"></span><br>
+            Y: <span id="tooltip-y"></span><br>
+            Z: <span id="tooltip-z"></span>
+        </div>
+    </div>
+
+    <div id="modal">
+        <div id="modal-content">
+            <div id="modal-header">
+                <h2 id="modal-title">粒子详情</h2>
+                <button id="modal-close">&times;</button>
+            </div>
+            <div id="modal-body">
+                <div class="detail-row">
+                    <span class="detail-label">粒子 ID</span>
+                    <span class="detail-value" id="modal-particle-id">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">位置 X</span>
+                    <span class="detail-value" id="modal-particle-x">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">位置 Y</span>
+                    <span class="detail-value" id="modal-particle-y">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">位置 Z</span>
+                    <span class="detail-value" id="modal-particle-z">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">粒子大小</span>
+                    <span class="detail-value" id="modal-particle-size">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">颜色值</span>
+                    <span class="detail-value" id="modal-particle-color">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">到中心距离</span>
+                    <span class="detail-value" id="modal-particle-distance">-</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="controls-hint">
+        <span><span class="key">左键拖拽</span> - 旋转视角</span>
+        <span><span class="key">滚轮</span> - 缩放</span>
+        <span><span class="key">右键拖拽</span> - 平移</span>
+        <span><span class="key">点击粒子</span> - 查看详情</span>
+    </div>
+
+    <!-- Three.js CDN (当前最新稳定版 0.183.2) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.183.2/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // 全局变量
+        let scene, camera, renderer, controls;
+        let particles, particleGeometry, particleMaterial;
+        let raycaster, mouse;
+        let hoveredParticleIndex = -1;
+        let originalColors, originalSizes;
+        let animationId;
+        let lastTime = performance.now();
+        let frameCount = 0;
+
+        // 粒子配置
+        const PARTICLE_COUNT = 5000;
+        const PARTICLE_SIZE_MIN = 2.0;
+        const PARTICLE_SIZE_MAX = 12.0;
+        const HOVER_SCALE = 5.0;
+        const SPHERE_RADIUS = 60;
+
+        // 初始化场景
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // 创建场景
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x0a0a0a, 0.008);
+
+            // 创建相机
+            camera = new THREE.PerspectiveCamera(
+                75,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            camera.position.set(0, 0, 150);
+
+            // 创建渲染器
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setClearColor(0x000000, 0);
+            container.appendChild(renderer.domElement);
+
+            // 创建轨道控制器
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 30;
+            controls.maxDistance = 300;
+            controls.enablePan = true;
+            controls.mouseButtons = {
+                LEFT: THREE.MOUSE.ROTATE,
+                MIDDLE: THREE.MOUSE.DOLLY,
+                RIGHT: THREE.MOUSE.PAN
+            };
+
+            // 创建粒子系统
+            createParticles();
+
+            // 创建射线检测器
+            raycaster = new THREE.Raycaster();
+            raycaster.params.Points.threshold = 1;
+            mouse = new THREE.Vector2();
+
+            // 添加事件监听
+            window.addEventListener('resize', onWindowResize);
+            renderer.domElement.addEventListener('mousemove', onMouseMove);
+            renderer.domElement.addEventListener('click', onMouseClick);
+            document.getElementById('modal-close').addEventListener('click', closeModal);
+            document.getElementById('modal').addEventListener('click', (e) => {
+                if (e.target === document.getElementById('modal')) {
+                    closeModal();
+                }
+            });
+
+            // 开始动画循环
+            animate();
+        }
+
+        // 创建粒子系统
+        function createParticles() {
+            particleGeometry = new THREE.BufferGeometry();
+
+            const positions = new Float32Array(PARTICLE_COUNT * 3);
+            const colors = new Float32Array(PARTICLE_COUNT * 3);
+            const sizes = new Float32Array(PARTICLE_COUNT);
+
+            originalColors = new Float32Array(PARTICLE_COUNT * 3);
+            originalSizes = new Float32Array(PARTICLE_COUNT);
+
+            const color1 = new THREE.Color(0x00d4ff);
+            const color2 = new THREE.Color(0x7b2cbf);
+            const color3 = new THREE.Color(0xff006e);
+
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                // 使用球坐标生成粒子位置
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const r = SPHERE_RADIUS * Math.cbrt(Math.random());
+
+                const x = r * Math.sin(phi) * Math.cos(theta);
+                const y = r * Math.sin(phi) * Math.sin(theta);
+                const z = r * Math.cos(phi);
+
+                positions[i * 3] = x;
+                positions[i * 3 + 1] = y;
+                positions[i * 3 + 2] = z;
+
+                // 根据位置计算渐变色
+                const distanceFromCenter = Math.sqrt(x * x + y * y + z * z);
+                const normalizedDist = distanceFromCenter / SPHERE_RADIUS;
+
+                let particleColor = new THREE.Color();
+                if (normalizedDist < 0.5) {
+                    particleColor.lerpColors(color1, color2, normalizedDist * 2);
+                } else {
+                    particleColor.lerpColors(color2, color3, (normalizedDist - 0.5) * 2);
+                }
+
+                colors[i * 3] = particleColor.r;
+                colors[i * 3 + 1] = particleColor.g;
+                colors[i * 3 + 2] = particleColor.b;
+
+                originalColors[i * 3] = particleColor.r;
+                originalColors[i * 3 + 1] = particleColor.g;
+                originalColors[i * 3 + 2] = particleColor.b;
+
+                // 随机大小 - 大幅差异使效果真实可见
+                const size = PARTICLE_SIZE_MIN + Math.random() * (PARTICLE_SIZE_MAX - PARTICLE_SIZE_MIN);
+                sizes[i] = size;
+                originalSizes[i] = size;
+            }
+
+            particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            particleGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            particleGeometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+            // 创建粒子材质
+            particleMaterial = new THREE.PointsMaterial({
+                vertexColors: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                transparent: true,
+                opacity: 0.9,
+                sizeAttenuation: true
+            });
+
+            // 创建发光效果的纹理
+            const canvas = document.createElement('canvas');
+            canvas.width = 32;
+            canvas.height = 32;
+            const context = canvas.getContext('2d');
+            const gradient = context.createRadialGradient(16, 16, 0, 16, 16, 16);
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            gradient.addColorStop(0.2, 'rgba(255, 255, 255, 0.8)');
+            gradient.addColorStop(0.5, 'rgba(255, 255, 255, 0.3)');
+            gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            context.fillStyle = gradient;
+            context.fillRect(0, 0, 32, 32);
+            const texture = new THREE.CanvasTexture(canvas);
+            particleMaterial.map = texture;
+
+            particles = new THREE.Points(particleGeometry, particleMaterial);
+            scene.add(particles);
+        }
+
+        // 鼠标移动事件
+        function onMouseMove(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            // 更新悬停提示位置
+            const tooltip = document.getElementById('hover-tooltip');
+            tooltip.style.left = (event.clientX + 15) + 'px';
+            tooltip.style.top = (event.clientY + 15) + 'px';
+
+            checkIntersection();
+        }
+
+        // 鼠标点击事件
+        function onMouseClick(event) {
+            if (hoveredParticleIndex !== -1) {
+                showParticleDetails(hoveredParticleIndex);
+            }
+        }
+
+        // 检测射线交互
+        function checkIntersection() {
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObject(particles);
+
+            const sizesAttribute = particleGeometry.attributes.size;
+            const colorsAttribute = particleGeometry.attributes.color;
+            let needsUpdate = false;
+
+            // 恢复之前悬停粒子的状态
+            if (hoveredParticleIndex !== -1) {
+                sizesAttribute.array[hoveredParticleIndex] = originalSizes[hoveredParticleIndex];
+                colorsAttribute.array[hoveredParticleIndex * 3] = originalColors[hoveredParticleIndex * 3];
+                colorsAttribute.array[hoveredParticleIndex * 3 + 1] = originalColors[hoveredParticleIndex * 3 + 1];
+                colorsAttribute.array[hoveredParticleIndex * 3 + 2] = originalColors[hoveredParticleIndex * 3 + 2];
+                hoveredParticleIndex = -1;
+                document.getElementById('hover-tooltip').classList.remove('visible');
+                document.body.style.cursor = 'default';
+                needsUpdate = true;
+            }
+
+            // 处理新的悬停
+            if (intersects.length > 0) {
+                const intersect = intersects[0];
+                hoveredParticleIndex = intersect.index;
+
+                // 高亮悬停粒子 - 大幅变大并变为金黄色
+                const newSize = originalSizes[hoveredParticleIndex] * HOVER_SCALE;
+                sizesAttribute.array[hoveredParticleIndex] = newSize;
+                // 金黄色高亮 (RGB: 255, 215, 0)
+                colorsAttribute.array[hoveredParticleIndex * 3] = 1.0;
+                colorsAttribute.array[hoveredParticleIndex * 3 + 1] = 0.84;
+                colorsAttribute.array[hoveredParticleIndex * 3 + 2] = 0.0;
+
+                needsUpdate = true;
+
+                // 显示提示
+                updateTooltip(hoveredParticleIndex);
+                document.body.style.cursor = 'pointer';
+            }
+
+            // 统一更新属性
+            if (needsUpdate) {
+                sizesAttribute.needsUpdate = true;
+                colorsAttribute.needsUpdate = true;
+            }
+        }
+
+        // 更新悬停提示
+        function updateTooltip(index) {
+            const positions = particleGeometry.attributes.position.array;
+            const x = positions[index * 3].toFixed(2);
+            const y = positions[index * 3 + 1].toFixed(2);
+            const z = positions[index * 3 + 2].toFixed(2);
+
+            document.getElementById('tooltip-id').textContent = index;
+            document.getElementById('tooltip-x').textContent = x;
+            document.getElementById('tooltip-y').textContent = y;
+            document.getElementById('tooltip-z').textContent = z;
+            document.getElementById('hover-tooltip').classList.add('visible');
+        }
+
+        // 显示粒子详情弹窗
+        function showParticleDetails(index) {
+            const positions = particleGeometry.attributes.position.array;
+            const colors = particleGeometry.attributes.color.array;
+            const sizes = particleGeometry.attributes.size.array;
+
+            const x = positions[index * 3];
+            const y = positions[index * 3 + 1];
+            const z = positions[index * 3 + 2];
+            const distance = Math.sqrt(x * x + y * y + z * z).toFixed(2);
+
+            const r = Math.round(colors[index * 3] * 255);
+            const g = Math.round(colors[index * 3 + 1] * 255);
+            const b = Math.round(colors[index * 3 + 2] * 255);
+
+            document.getElementById('modal-particle-id').textContent = index;
+            document.getElementById('modal-particle-x').textContent = x.toFixed(4);
+            document.getElementById('modal-particle-y').textContent = y.toFixed(4);
+            document.getElementById('modal-particle-z').textContent = z.toFixed(4);
+            document.getElementById('modal-particle-size').textContent = originalSizes[index].toFixed(3);
+            document.getElementById('modal-particle-color').textContent = `RGB(${r}, ${g}, ${b})`;
+            document.getElementById('modal-particle-distance').textContent = distance;
+
+            document.getElementById('modal').classList.add('active');
+        }
+
+        // 关闭弹窗
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+        }
+
+        // 窗口大小调整
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // 更新 FPS 计数器
+        function updateFPS() {
+            frameCount++;
+            const currentTime = performance.now();
+            if (currentTime - lastTime >= 1000) {
+                document.getElementById('fps-counter').textContent = frameCount;
+                frameCount = 0;
+                lastTime = currentTime;
+            }
+        }
+
+        // 动画循环
+        function animate() {
+            animationId = requestAnimationFrame(animate);
+
+            // 粒子自转
+            if (particles) {
+                particles.rotation.y += 0.0005;
+                particles.rotation.x += 0.0002;
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+            updateFPS();
+        }
+
+        // 启动应用
+        init();
+    </script>
+</body>
+</html>
